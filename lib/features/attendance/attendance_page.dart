@@ -31,20 +31,24 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
   StreamSubscription<List<ConnectivityResult>>? _connectivity;
   @override void initState(){super.initState();_refresh();_connectivity=Connectivity().onConnectivityChanged.listen((v){if(v.any((x)=>x!=ConnectivityResult.none))_syncOutbox();});}
   @override void dispose(){unawaited(_connectivity?.cancel());super.dispose();}
+  Future<bool> _readLocationConsent() async {
+    try {
+      final response = await ref.read(dioProvider).get('/privacy/me');
+      final privacy = response.data;
+      return privacy is Map && privacy['locationForAttendance'] == true;
+    } catch (_) {
+      // Fail closed if the latest saved privacy preference cannot be read.
+      return false;
+    }
+  }
+
   Future<void> _refresh() async{
     if(mounted)setState(()=>_loading=true);
     try{
       final dio=ref.read(dioProvider);
       final attendanceResponse=await dio.get('/attendance/me');
       final identity=await ref.read(apiRepositoryProvider).get('/identity/me');
-      var locationConsent = false;
-      try {
-        final privacyResponse = await dio.get('/privacy/me');
-        final privacy = privacyResponse.data;
-        locationConsent = privacy is Map && privacy['locationForAttendance'] == true;
-      } catch (_) {
-        // Fail closed: do not request GPS when the saved preference cannot be read.
-      }
+      final locationConsent = await _readLocationConsent();
       final raw=attendanceResponse.data;
       final rows=raw is List?raw.whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList():recordsFrom(raw);
       rows.sort((a,b)=>(DateTime.tryParse(fieldValue(a,['occurredAt']))??DateTime(1970)).compareTo(DateTime.tryParse(fieldValue(b,['occurredAt']))??DateTime(1970)));
@@ -80,7 +84,9 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
         await ref.read(dioProvider).post('/attendance/qr-redeem',data:{'branchId':branch,'token':_qrValue,'idempotencyKey':key,'occurredAt':now});
         _qrValue=null;
       }else{
-        if (!_locationForAttendance) {
+        final locationConsent = await _readLocationConsent();
+        if (mounted) setState(() => _locationForAttendance = locationConsent);
+        if (!locationConsent) {
           throw Exception('GPS attendance is disabled in your privacy preferences. Enable location sharing, or use the one-time QR check-in option.');
         }
         final pos=AppConfig.demoMode?null:await _position();
@@ -100,9 +106,12 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
   }
   Future<void> _syncOutbox() async{
     try{
+      // Refresh consent immediately before any queued coordinates can leave the device.
+      final locationConsent = await _readLocationConsent();
+      if (mounted) setState(() => _locationForAttendance = locationConsent);
       final sent=await ref.read(attendanceOutboxProvider).synchronize((item)async{
         final payload=Map<String,dynamic>.from(item['payload'] as Map)..['source']='OfflineSync';
-        if (!_locationForAttendance) {
+        if (!locationConsent) {
           payload.remove('latitude');
           payload.remove('longitude');
           payload.remove('accuracyMeters');
