@@ -10,7 +10,6 @@ import '../../core/network/api_client.dart';
 import '../../core/network/attendance_sync_payload.dart';
 import '../../core/config/app_config.dart';
 import '../../core/network/api_data.dart';
-import '../../core/storage/attendance_outbox.dart';
 import '../../core/storage/attendance_outbox_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/async_state.dart';
