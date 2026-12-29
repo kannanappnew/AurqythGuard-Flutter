@@ -14,12 +14,16 @@ void main() {
       expect(hasManagerRouteAccess('/manager-approvals', {'leave.review'}), isFalse);
       expect(hasManagerRouteAccess('/manager-workforce', {'attendance.review'}), isTrue);
       expect(hasManagerRouteAccess('/manager-workforce', {'leave.review'}), isTrue);
-      expect(hasManagerRouteAccess('/manager-assignments', {'request.manage'}), isTrue);
-      expect(hasManagerRouteAccess('/manager-assignments', {'task.manage'}), isFalse);
-      expect(hasManagerRouteAccess('/manager-schedules', {'schedule.manage'}), isTrue);
-      expect(hasManagerRouteAccess('/manager-schedules', {'schedule.review'}), isFalse);
-      expect(hasManagerRouteAccess('/manager-schedule-exceptions', {'schedule.manage'}), isTrue);
-      expect(hasManagerRouteAccess('/manager-schedule-exceptions', {'schedule.review'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-assignments', {'request.manage'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-assignments', {'request.manage', 'employee.read'}), isTrue);
+      expect(hasManagerRouteAccess('/manager-assignments', {'task.manage', 'employee.read'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-schedules', {'schedule.manage'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-schedules', {'schedule.manage', 'employee.read'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-schedules', {'schedule.manage', 'employee.read', 'branch.directory.read'}), isTrue);
+      expect(hasManagerRouteAccess('/manager-schedules', {'schedule.review', 'employee.read', 'branch.directory.read'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-schedule-exceptions', {'schedule.manage'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-schedule-exceptions', {'schedule.manage', 'employee.read'}), isTrue);
+      expect(hasManagerRouteAccess('/manager-schedule-exceptions', {'schedule.review', 'employee.read'}), isFalse);
     });
 
     test('does not treat unrelated permissions as manager access', () {
