@@ -1,7 +1,7 @@
 # Local setup
 
 1. Install the current Flutter stable SDK and Android Studio / Xcode.
-2. Clone this repository and check out `development/flutter-app`.
+2. Clone this repository and use the validated `main` branch.
 3. Run `flutter pub get`.
 4. Run the app with the backend URL supplied at build/run time:
 
@@ -9,7 +9,7 @@
 flutter run --dart-define=DEMO_MODE=false --dart-define=API_BASE_URL=https://YOUR-API-HOST/api/v1
 ```
 
-5. Validate with `flutter analyze --fatal-infos`, `flutter test` and `flutter build apk --debug`.
+5. Validate with `flutter analyze --fatal-warnings`, `flutter test`, `flutter build apk --debug --dart-define=DEMO_MODE=true`, and on macOS `flutter build ios --simulator --no-codesign --dart-define=DEMO_MODE=true`.
 
 Never commit API credentials, signing keys, keystores, or production secrets. Configure Android signing and iOS provisioning through protected CI secrets before a release build.
 
