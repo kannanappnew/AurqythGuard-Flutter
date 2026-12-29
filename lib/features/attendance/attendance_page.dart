@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/attendance_sync_payload.dart';
 import '../../core/config/app_config.dart';
 import '../../core/network/api_data.dart';
 import '../../core/storage/attendance_outbox.dart';
@@ -95,7 +96,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
         try{await ref.read(dioProvider).post('/attendance/events',data:payload);}
         on DioException catch(e){
           if(e.response!=null)rethrow;
-          payload['source']='OfflineSync';
+          // Keep source=Gps and its evidence. Replay must repeat backend geofence checks.
           await ref.read(attendanceOutboxProvider).enqueue(payload['eventType'] as String,payload,idempotencyKey:key);
           _show('Connection unavailable. Attendance event saved securely for synchronization.');
         }
@@ -110,12 +111,10 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
       final locationConsent = await _readLocationConsent();
       if (mounted) setState(() => _locationForAttendance = locationConsent);
       final sent=await ref.read(attendanceOutboxProvider).synchronize((item)async{
-        final payload=Map<String,dynamic>.from(item['payload'] as Map)..['source']='OfflineSync';
-        if (!locationConsent) {
-          payload.remove('latitude');
-          payload.remove('longitude');
-          payload.remove('accuracyMeters');
-        }
+        final payload = prepareAttendanceReplayPayload(
+          Map<String, dynamic>.from(item['payload'] as Map),
+          locationConsent: locationConsent,
+        );
         await ref.read(dioProvider).post('/attendance/events',data:payload);
       });
       if(mounted&&sent>0){_show('$sent offline attendance event(s) synchronized.');await _refresh();}
