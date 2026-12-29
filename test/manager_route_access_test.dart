@@ -31,8 +31,10 @@ void main() {
       expect(hasManagerRouteAccess('/manager-approvals', {'expense.manage'}), isFalse);
     });
 
-    test('allows a dashboard for a user with a management capability', () {
+    test('requires team-read permission for manager dashboard metrics', () {
       expect(hasManagerRouteAccess('/manager-dashboard', {'employee.read'}), isTrue);
+      expect(hasManagerRouteAccess('/manager-dashboard', {'schedule.manage'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-dashboard', {'request.manage', 'leave.review'}), isFalse);
     });
 
     test('does not restrict non-manager routes', () {
