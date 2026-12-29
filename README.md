@@ -33,7 +33,7 @@ flutter run --dart-define=DEMO_MODE=false --dart-define=API_BASE_URL=https://YOU
 
 5. Validate with `flutter analyze --fatal-warnings`, `flutter test`, `flutter build apk --debug` and `flutter build ios --simulator --no-codesign` on macOS.
 
-The CI workflow generates missing native scaffolding and persists Android/iOS project files on the development branch. Never commit signing keys, API credentials or production secrets.
+The CI workflow generates missing Android/iOS native scaffolding in the runner workspace for validation; it does not commit generated platform files. Never commit signing keys, API credentials or production secrets.
 
 ## Authentication boundary
 - This employee app uses application-managed authentication only; it does not initiate Microsoft Entra login.
