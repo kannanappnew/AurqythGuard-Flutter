@@ -58,27 +58,27 @@ final routerProvider = Provider<GoRouter>((ref) => GoRouter(
         GoRoute(path: '/leave', builder: (context, state) => const LeavePage()),
         GoRoute(path: '/manager-approvals', builder: (context, state) => const ManagerRouteGate(
           routePath: '/manager-approvals',
-          child: const ManagerApprovalsPage(),
+          child: ManagerApprovalsPage(),
         )),
         GoRoute(path: '/manager-workforce', builder: (context, state) => const ManagerRouteGate(
           routePath: '/manager-workforce',
-          child: const ManagerWorkforcePage(),
+          child: ManagerWorkforcePage(),
         )),
         GoRoute(path: '/manager-assignments', builder: (context, state) => const ManagerRouteGate(
           routePath: '/manager-assignments',
-          child: const ManagerAssignmentsPage(),
+          child: ManagerAssignmentsPage(),
         )),
         GoRoute(path: '/manager-schedules', builder: (context, state) => const ManagerRouteGate(
           routePath: '/manager-schedules',
-          child: const ManagerSchedulesPage(),
+          child: ManagerSchedulesPage(),
         )),
         GoRoute(path: '/manager-schedule-exceptions', builder: (context, state) => const ManagerRouteGate(
           routePath: '/manager-schedule-exceptions',
-          child: const ManagerScheduleExceptionsPage(),
+          child: ManagerScheduleExceptionsPage(),
         )),
         GoRoute(path: '/manager-dashboard', builder: (context, state) => const ManagerRouteGate(
           routePath: '/manager-dashboard',
-          child: const ManagerDashboardPage(),
+          child: ManagerDashboardPage(),
         )),
       ],
     ),
