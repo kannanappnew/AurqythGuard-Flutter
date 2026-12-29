@@ -87,7 +87,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
         _qrValue=null;
       }else{
         final locationConsent = await _readLocationConsent();
-        if (mounted) setState(() => _locationForAttendance = locationConsent);
+        if (mounted) setState(() => _locationForAttendance = locationConsent == true);
         if (locationConsent == null) {
           throw Exception('Location privacy settings could not be verified. Reconnect and retry.');
         }
@@ -117,7 +117,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
         _show('Could not verify location privacy settings. Offline attendance remains securely queued.');
         return;
       }
-      if (mounted) setState(() => _locationForAttendance = locationConsent);
+      if (mounted) setState(() => _locationForAttendance = locationConsent == true);
       final outbox = ref.read(attendanceOutboxProvider);
       if (!locationConsent) {
         await outbox.removeLocationEvidenceFromPending();
