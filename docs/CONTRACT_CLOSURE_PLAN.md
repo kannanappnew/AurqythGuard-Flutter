@@ -39,7 +39,7 @@ This document records the contract boundary for the native employee, manager and
 | Cancel schedule exception | `POST /api/v1/schedule-exceptions/{exceptionId}/cancel` | Cancel Pending or Approved exception with reason | Requires `schedule.manage`; tenant and branch scoped; writes audit entry |
 | Attendance correction review | `GET/POST /api/v1/attendance/corrections`, `/attendance/corrections/{correctionId}/review` | Review submitted correction with decision note | Requires `attendance.review`; branch-scoped; request body `{ approve, note }` |
 | Leave review | `GET/POST /api/v1/leave`, `/leave/{leaveId}/review` | Review submitted leave with decision note | Requires `leave.review`; branch-scoped; request body `{ approve, note }`; only `Submitted` can be reviewed |
-| Publish employee notification | `POST /api/v1/notifications` | Manager communication | Requires `employee.manage` |
+| Publish employee notification | `POST /api/v1/notifications/inbox` | Manager communication | Requires `notifications.manage`; creates an employee inbox notification |
 | Customer email challenge | `POST /api/v1/customer-verifications/challenges` | Email possession challenge | Rate limited; not legal identity verification |
 | Customer email verify | `POST /api/v1/customer-verifications/{id}/verify` | Complete email challenge | Rate limited |
 | Document acknowledgement | `POST /api/v1/documents/me/{documentId}/acknowledge` | Acknowledge document version | Not a certificate-backed digital signature |
