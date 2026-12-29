@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_data.dart';
+import '../../core/network/manager_route_access.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/glass_card.dart';
 
@@ -186,25 +187,180 @@ class _ManagerScheduleExceptionsPageState extends ConsumerState<ManagerScheduleE
   Future<void> _edit(Map<String, dynamic> row) async {
     final id = fieldValue(row, ['id'], fallback: '');
     if (id.isEmpty || id == '—') return;
-    final reason = await _askText('Edit pending exception', initial: fieldValue(row, ['reason'], fallback: ''));
-    if (reason == null || !mounted) return;
-    if (reason.trim().isEmpty) {
-      _message('A reason is required.');
-      return;
-    }
-    final date = fieldValue(row, ['date'], fallback: '');
-    final type = fieldValue(row, ['type'], fallback: '');
-    final start = fieldValue(row, ['startTime'], fallback: '');
-    final end = fieldValue(row, ['endTime'], fallback: '');
+
+    final reasonController = TextEditingController(
+      text: fieldValue(row, ['reason'], fallback: ''),
+    );
+    final startController = TextEditingController(
+      text: _timeInputValue(fieldValue(row, ['startTime'], fallback: '')),
+    );
+    final endController = TextEditingController(
+      text: _timeInputValue(fieldValue(row, ['endTime'], fallback: '')),
+    );
+    var date = DateTime.tryParse(fieldValue(row, ['date'], fallback: '')) ?? DateTime.now();
+    final rawType = fieldValue(row, ['type'], fallback: 'DayOff');
+    var type = _types.containsKey(rawType) ? rawType : 'DayOff';
+    String? validationMessage;
+
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Edit pending exception'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final earliest = DateTime(2020);
+                    final latest = DateTime(2100);
+                    final initial = date.isBefore(earliest)
+                        ? earliest
+                        : date.isAfter(latest)
+                            ? latest
+                            : date;
+                    final selected = await showDatePicker(
+                      context: dialogContext,
+                      initialDate: initial,
+                      firstDate: earliest,
+                      lastDate: latest,
+                    );
+                    if (selected != null) {
+                      setDialogState(() {
+                        date = selected;
+                        validationMessage = null;
+                      });
+                    }
+                  },
+                  icon: const Icon(Icons.calendar_today_outlined),
+                  label: Text(
+                    'Date: ${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: type,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Exception type'),
+                  items: _types.entries
+                      .map((entry) => DropdownMenuItem(
+                            value: entry.key,
+                            child: Text(entry.value),
+                          ))
+                      .toList(),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() {
+                        type = value;
+                        validationMessage = null;
+                      });
+                    }
+                  },
+                ),
+                if (type == 'ShiftOverride') ...[
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Expanded(
+                      child: TextField(
+                        controller: startController,
+                        keyboardType: TextInputType.datetime,
+                        decoration: const InputDecoration(labelText: 'Start (HH:mm)'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: endController,
+                        keyboardType: TextInputType.datetime,
+                        decoration: const InputDecoration(labelText: 'End (HH:mm)'),
+                      ),
+                    ),
+                  ]),
+                ],
+                const SizedBox(height: 10),
+                TextField(
+                  controller: reasonController,
+                  minLines: 2,
+                  maxLines: 4,
+                  maxLength: 1000,
+                  decoration: const InputDecoration(
+                    labelText: 'Reason',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                if (validationMessage != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    validationMessage!,
+                    style: const TextStyle(color: AppColors.red, fontSize: 12),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final reason = reasonController.text.trim();
+                if (reason.isEmpty || reason.length > 1000) {
+                  setDialogState(() {
+                    validationMessage = 'Enter a reason of 1–1000 characters.';
+                  });
+                  return;
+                }
+
+                String? startTime;
+                String? endTime;
+                if (type == 'ShiftOverride') {
+                  try {
+                    startTime = _time(startController.text);
+                    endTime = _time(endController.text);
+                  } on FormatException catch (error) {
+                    setDialogState(() => validationMessage = error.message);
+                    return;
+                  }
+                  if (endTime.compareTo(startTime) <= 0) {
+                    setDialogState(() {
+                      validationMessage = 'Shift end time must be after its start time.';
+                    });
+                    return;
+                  }
+                }
+
+                Navigator.of(dialogContext).pop({
+                  'date': '${date.year.toString().padLeft(4, '0')}-'
+                      '${date.month.toString().padLeft(2, '0')}-'
+                      '${date.day.toString().padLeft(2, '0')}',
+                  'type': type,
+                  'reason': reason,
+                  'startTime': startTime,
+                  'endTime': endTime,
+                });
+              },
+              child: const Text('Save changes'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    reasonController.dispose();
+    startController.dispose();
+    endController.dispose();
+    if (result == null || !mounted) return;
+
     setState(() => _saving = true);
     try {
-      await ref.read(apiRepositoryProvider).dio.put('/schedule-exceptions/$id', data: {
-        'date': date.split('T').first,
-        'type': type,
-        'reason': reason.trim(),
-        'startTime': start.isEmpty || start == '—' ? null : start,
-        'endTime': end.isEmpty || end == '—' ? null : end,
-      });
+      await ref.read(apiRepositoryProvider).dio.put(
+        '/schedule-exceptions/$id',
+        data: result,
+      );
       if (!mounted) return;
       setState(() => _exceptionsFuture = _exceptions());
       _message('Schedule exception updated.');
@@ -213,6 +369,11 @@ class _ManagerScheduleExceptionsPageState extends ConsumerState<ManagerScheduleE
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  String _timeInputValue(String value) {
+    final match = RegExp(r'^(\d{2}:\d{2})').firstMatch(value.trim());
+    return match?.group(1) ?? '';
   }
 
   @override
@@ -224,7 +385,11 @@ class _ManagerScheduleExceptionsPageState extends ConsumerState<ManagerScheduleE
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
+  Widget build(BuildContext context) {
+    final permissions = ref.watch(managerPermissionCodesProvider).valueOrNull ?? const <String>{};
+    final canManage = permissions.contains('schedule.manage');
+    final canReview = permissions.contains('schedule.review');
+    return ListView(
     padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
     children: [
       const SectionTitle('Schedule exceptions', subtitle: 'Record days off, shift overrides and employee unavailability within your permitted branches.'),
@@ -340,12 +505,16 @@ class _ManagerScheduleExceptionsPageState extends ConsumerState<ManagerScheduleE
               ]),
               if (fieldValue(row, ['status'], fallback: 'Pending') == 'Pending')
                 Wrap(spacing: 4, children: [
-                  TextButton(onPressed: _saving ? null : () => _edit(row), child: const Text('Edit reason')),
-                  TextButton(onPressed: _saving ? null : () => _review(row, true), child: const Text('Approve')),
-                  TextButton(onPressed: _saving ? null : () => _review(row, false), child: const Text('Reject')),
-                  TextButton(onPressed: _saving ? null : () => _cancel(row), child: const Text('Cancel')),
+                  if (canManage)
+                    TextButton(onPressed: _saving ? null : () => _edit(row), child: const Text('Edit details')),
+                  if (canReview) ...[
+                    TextButton(onPressed: _saving ? null : () => _review(row, true), child: const Text('Approve')),
+                    TextButton(onPressed: _saving ? null : () => _review(row, false), child: const Text('Reject')),
+                  ],
+                  if (canManage)
+                    TextButton(onPressed: _saving ? null : () => _cancel(row), child: const Text('Cancel')),
                 ])
-              else if (fieldValue(row, ['status']) == 'Approved')
+              else if (fieldValue(row, ['status']) == 'Approved' && canManage)
                 Align(alignment: Alignment.centerLeft, child: TextButton(
                   onPressed: _saving ? null : () => _cancel(row), child: const Text('Cancel approved exception'))),
               Text(fieldValue(row, ['branchName']), style: const TextStyle(color: AppColors.muted, fontSize: 10)),
@@ -357,5 +526,6 @@ class _ManagerScheduleExceptionsPageState extends ConsumerState<ManagerScheduleE
       const Text('Pending exceptions can be edited, approved or rejected. Pending and approved exceptions can be cancelled; every transition is validated and audited by the backend.',
         style: TextStyle(color: AppColors.muted, fontSize: 10)),
     ],
-  );
+    );
+  }
 }

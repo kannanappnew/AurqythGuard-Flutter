@@ -6,15 +6,33 @@ void main() {
     test('denies manager routes when the profile has no permissions', () {
       expect(hasManagerRouteAccess('/manager-dashboard', const {}), isFalse);
       expect(hasManagerRouteAccess('/manager-approvals', const {}), isFalse);
+      expect(hasManagerRouteAccess('/manager-schedules', const {}), isFalse);
     });
 
-    test('allows a route when the server profile grants a matching permission', () {
-      expect(hasManagerRouteAccess('/manager-schedules', {'schedule.manage'}), isTrue);
-      expect(hasManagerRouteAccess('/manager-approvals', {'leave.review'}), isTrue);
+    test('matches each manager route to its actual backend permission', () {
+      expect(hasManagerRouteAccess('/manager-approvals', {'request.manage'}), isTrue);
+      expect(hasManagerRouteAccess('/manager-approvals', {'leave.review'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-workforce', {'attendance.review'}), isTrue);
+      expect(hasManagerRouteAccess('/manager-workforce', {'leave.review'}), isTrue);
+      expect(hasManagerRouteAccess('/manager-assignments', {'request.manage'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-assignments', {'request.manage', 'employee.read'}), isTrue);
+      expect(hasManagerRouteAccess('/manager-assignments', {'task.manage', 'employee.read'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-schedules', {'schedule.manage'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-schedules', {'schedule.manage', 'employee.read'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-schedules', {'schedule.manage', 'employee.read', 'branch.directory.read'}), isTrue);
+      expect(hasManagerRouteAccess('/manager-schedules', {'schedule.review', 'employee.read', 'branch.directory.read'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-schedule-exceptions', {'schedule.manage'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-schedule-exceptions', {'schedule.manage', 'employee.read'}), isTrue);
+      expect(hasManagerRouteAccess('/manager-schedule-exceptions', {'schedule.review', 'employee.read'}), isFalse);
     });
 
     test('does not treat unrelated permissions as manager access', () {
       expect(hasManagerRouteAccess('/manager-workforce', {'attendance.record'}), isFalse);
+      expect(hasManagerRouteAccess('/manager-approvals', {'expense.manage'}), isFalse);
+    });
+
+    test('allows a dashboard for a user with a management capability', () {
+      expect(hasManagerRouteAccess('/manager-dashboard', {'employee.read'}), isTrue);
     });
 
     test('does not restrict non-manager routes', () {

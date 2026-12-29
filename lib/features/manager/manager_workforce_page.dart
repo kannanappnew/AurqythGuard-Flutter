@@ -1,60 +1,90 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_data.dart';
+import '../../core/network/manager_route_access.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/glass_card.dart';
 
 /// Manager/HR review queues. Each list and decision is tenant- and
 /// branch-scoped by the API; this page never treats local role metadata as
 /// authorization.
-class ManagerWorkforcePage extends StatelessWidget {
+class ManagerWorkforcePage extends ConsumerWidget {
   const ManagerWorkforcePage({super.key});
 
   @override
-  Widget build(BuildContext context) => const DefaultTabController(
-    length: 2,
-    child: Column(children: [
-      Padding(
-        padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
-        child: SectionTitle('Workforce review', subtitle: 'Attendance corrections and employee leave requests.'),
-      ),
-      SizedBox(height: 10),
-      Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16),
-        child: TabBar(
-          tabs: [
-            Tab(text: 'Attendance'),
-            Tab(text: 'Leave'),
-          ],
-          labelColor: AppColors.cyan,
-          unselectedLabelColor: AppColors.muted,
-          indicatorColor: AppColors.cyan,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final permissions = ref.watch(managerPermissionCodesProvider).valueOrNull ?? const <String>{};
+    final tabs = <Tab>[];
+    final queues = <Widget>[];
+
+    if (permissions.contains('attendance.review')) {
+      tabs.add(const Tab(text: 'Attendance'));
+      queues.add(const _ManagerReviewQueue(
+        endpoint: '/attendance/corrections',
+        title: 'Attendance corrections',
+        emptyText: 'No attendance correction requests.',
+        subtitleKeys: ['employeeName'],
+        detailKeys: ['reason'],
+        dateKeys: ['proposedTime', 'submittedAt'],
+        statusKeys: ['status'],
+        pendingStates: ['submitted'],
+      ));
+    }
+    if (permissions.contains('leave.review')) {
+      tabs.add(const Tab(text: 'Leave'));
+      queues.add(const _ManagerReviewQueue(
+        endpoint: '/leave',
+        title: 'Leave requests',
+        emptyText: 'No leave requests.',
+        subtitleKeys: ['employeeName'],
+        detailKeys: ['leaveType', 'reason'],
+        dateKeys: ['startDate', 'endDate'],
+        statusKeys: ['status'],
+        pendingStates: ['submitted'],
+      ));
+    }
+
+    if (queues.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Your account does not have an attendance-review or leave-review permission.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.muted),
+          ),
         ),
-      ),
-      Expanded(child: TabBarView(children: [
-        _ManagerReviewQueue(
-          endpoint: '/attendance/corrections',
-          title: 'Attendance corrections',
-          emptyText: 'No attendance correction requests.',
-          subtitleKeys: ['employeeName'],
-          detailKeys: ['reason'],
-          dateKeys: ['proposedTime', 'submittedAt'],
-          statusKeys: ['status'],
-          pendingStates: ['submitted'],
+      );
+    }
+
+    return DefaultTabController(
+      length: queues.length,
+      child: Column(children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: SectionTitle(
+            'Workforce review',
+            subtitle: 'Review only the employee workflows assigned to your permissions.',
+          ),
         ),
-        _ManagerReviewQueue(
-          endpoint: '/leave',
-          title: 'Leave requests',
-          emptyText: 'No leave requests.',
-          subtitleKeys: ['employeeName'],
-          detailKeys: ['leaveType', 'reason'],
-          dateKeys: ['startDate', 'endDate'],
-          statusKeys: ['status'],
-          pendingStates: ['submitted'],
+        if (queues.length > 1) ...[
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TabBar(
+              tabs: tabs,
+              labelColor: AppColors.cyan,
+              unselectedLabelColor: AppColors.muted,
+              indicatorColor: AppColors.cyan,
+            ),
+          ),
+        ],
+        Expanded(
+          child: queues.length == 1 ? queues.single : TabBarView(children: queues),
         ),
-      ])),
-    ]),
-  );
+      ]),
+    );
+  }
 }
 
 class _ManagerReviewQueue extends ConsumerStatefulWidget {

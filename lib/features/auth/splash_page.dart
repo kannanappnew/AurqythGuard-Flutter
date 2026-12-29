@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:local_auth/local_auth.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/manager_route_access.dart';
 import '../../core/network/api_data.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/notifications/push_registration_service.dart';
@@ -32,11 +33,24 @@ class _SplashPageState extends ConsumerState<SplashPage> {
       }
       // If the access token is missing but a refresh token remains, this
       // protected request triggers the same single-flight refresh flow.
-      await ref.read(apiRepositoryProvider).get('/identity/me');
+      final identity = await ref.read(apiRepositoryProvider).get('/identity/me');
+      final currentAccessToken = await store.readAccessToken();
+      final currentRefreshToken = await store.readRefreshToken();
+      if (currentAccessToken == null || currentAccessToken.isEmpty ||
+          currentRefreshToken == null || currentRefreshToken.isEmpty) {
+        throw StateError('The saved session could not be refreshed. Sign in again.');
+      }
+      await store.saveSession(
+        token: currentAccessToken,
+        refreshToken: currentRefreshToken,
+        profile: identity,
+      );
+      ref.invalidate(managerPermissionCodesProvider);
       await PushRegistrationService.register(ref.read(dioProvider));
       if (mounted) context.go('/home');
     } catch (_) {
       await ref.read(sessionStoreProvider).clear();
+      ref.invalidate(managerPermissionCodesProvider);
       if (mounted) context.go('/login');
     }
   }

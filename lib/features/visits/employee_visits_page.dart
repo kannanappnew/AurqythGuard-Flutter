@@ -10,9 +10,20 @@ class EmployeeVisitsPage extends ConsumerStatefulWidget{
  @override ConsumerState<EmployeeVisitsPage> createState()=>_EmployeeVisitsPageState();
 }
 class _EmployeeVisitsPageState extends ConsumerState<EmployeeVisitsPage>{
- late Future<List<Map<String,dynamic>>> _future;final Set<String> _busy={};
+ late Future<List<Map<String,dynamic>>> _future;final Set<String> _busy={};bool _locationForVisits=false;
  @override void initState(){super.initState();_future=_load();}
- Future<List<Map<String,dynamic>>> _load()=>ref.read(apiRepositoryProvider).list('/visits/me');
+ Future<List<Map<String,dynamic>>> _load() async {
+  final repository = ref.read(apiRepositoryProvider);
+  final visits = await repository.list('/visits/me');
+  try {
+    final privacy = await repository.get('/privacy/me');
+    _locationForVisits = privacy['locationForVisits'] == true;
+  } catch (_) {
+    // Fail closed: a failed preference read must not trigger location capture.
+    _locationForVisits = false;
+  }
+  return visits;
+}
  Future<Position> _position() async{
   if(!await Geolocator.isLocationServiceEnabled())throw Exception('Enable location services to record the visit location.');
   var p=await Geolocator.checkPermission();if(p==LocationPermission.denied)p=await Geolocator.requestPermission();
@@ -23,7 +34,7 @@ class _EmployeeVisitsPageState extends ConsumerState<EmployeeVisitsPage>{
   final id=fieldValue(visit,['id'],fallback:'');if(id.isEmpty||id=='—')return;
   setState(()=>_busy.add(id));
   try{
-   final position=AppConfig.demoMode?null:await _position();
+   final position=AppConfig.demoMode||!_locationForVisits?null:await _position();
    await ref.read(apiRepositoryProvider).dio.patch('/visits/$id',data:{'action':action});
    if(position!=null){
     try{await ref.read(apiRepositoryProvider).dio.post('/visits/me/$id/location',data:{
@@ -38,7 +49,7 @@ class _EmployeeVisitsPageState extends ConsumerState<EmployeeVisitsPage>{
  }
  void _message(String v){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(v)));}
  @override Widget build(BuildContext context)=>FutureBuilder<List<Map<String,dynamic>>>(future:_future,builder:(context,s)=>RefreshIndicator(onRefresh:()async=>setState(()=>_future=_load()),child:ListView(padding:const EdgeInsets.all(16),children:[
-  const SectionTitle('Assigned visits',subtitle:'Start and complete visits. Location is captured only during an explicit visit action.'),
+  const SectionTitle('Assigned visits',subtitle:'Start and complete visits. Location is attached only when enabled in your privacy preferences.'),
   const SizedBox(height:12),
   if(s.connectionState==ConnectionState.waiting)const Center(child:CircularProgressIndicator())
   else if(s.hasError)GlassCard(child:Text('Visits unavailable: ${s.error}'))

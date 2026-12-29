@@ -25,7 +25,7 @@ class AttendancePage extends ConsumerStatefulWidget{
 }
 class _AttendancePageState extends ConsumerState<AttendancePage>{
   Map<String,dynamic>? _attendance,_identity;
-  bool _loading=true,_busy=false;
+  bool _loading=true,_busy=false,_locationForAttendance=false;
   String? _error,_qrValue;
   int _pending=0;
   StreamSubscription<List<ConnectivityResult>>? _connectivity;
@@ -37,6 +37,14 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
       final dio=ref.read(dioProvider);
       final attendanceResponse=await dio.get('/attendance/me');
       final identity=await ref.read(apiRepositoryProvider).get('/identity/me');
+      var locationConsent = false;
+      try {
+        final privacyResponse = await dio.get('/privacy/me');
+        final privacy = privacyResponse.data;
+        locationConsent = privacy is Map && privacy['locationForAttendance'] == true;
+      } catch (_) {
+        // Fail closed: do not request GPS when the saved preference cannot be read.
+      }
       final raw=attendanceResponse.data;
       final rows=raw is List?raw.whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList():recordsFrom(raw);
       rows.sort((a,b)=>(DateTime.tryParse(fieldValue(a,['occurredAt']))??DateTime(1970)).compareTo(DateTime.tryParse(fieldValue(b,['occurredAt']))??DateTime(1970)));
@@ -46,6 +54,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
       for(final e in today){final t=fieldValue(e,['eventType']).toLowerCase();lastEvent=t;if(t=='checkin')checkIn=fieldValue(e,['occurredAt']);if(t=='checkout')checkOut=fieldValue(e,['occurredAt']);}
       _attendance={'checkInAt':checkIn,'checkOutAt':checkOut,'lastEvent':lastEvent,'status':today.isEmpty?'Not checked in':fieldValue(today.last,['status'])};
       _identity=identity;
+      _locationForAttendance=locationConsent;
       _pending=(await ref.read(attendanceOutboxProvider).pending()).length;
       _error=null;
     }catch(e){_error=e.toString();}
@@ -71,6 +80,9 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
         await ref.read(dioProvider).post('/attendance/qr-redeem',data:{'branchId':branch,'token':_qrValue,'idempotencyKey':key,'occurredAt':now});
         _qrValue=null;
       }else{
+        if (!_locationForAttendance) {
+          throw Exception('GPS attendance is disabled in your privacy preferences. Enable location sharing, or use the one-time QR check-in option.');
+        }
         final pos=AppConfig.demoMode?null:await _position();
         final payload=<String,dynamic>{'eventType':switch(action){'check-in'=>'CheckIn','check-out'=>'CheckOut','break-start'=>'BreakStart','break-end'=>'BreakEnd',_=>'CheckIn'},'occurredAt':now,'source':'Gps','idempotencyKey':key,
           if(pos!=null)'latitude':pos.latitude,'longitude':pos?.longitude,'accuracyMeters':pos?.accuracy};
@@ -90,6 +102,11 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
     try{
       final sent=await ref.read(attendanceOutboxProvider).synchronize((item)async{
         final payload=Map<String,dynamic>.from(item['payload'] as Map)..['source']='OfflineSync';
+        if (!_locationForAttendance) {
+          payload.remove('latitude');
+          payload.remove('longitude');
+          payload.remove('accuracyMeters');
+        }
         await ref.read(dioProvider).post('/attendance/events',data:payload);
       });
       if(mounted&&sent>0){_show('$sent offline attendance event(s) synchronized.');await _refresh();}
@@ -103,22 +120,22 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
     const SizedBox(height:20),
     GlassCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text(fieldValue(_identity??{},['branchName','branchCode'],fallback:'Assigned branch'),style:const TextStyle(color:AppColors.cyan,fontWeight:FontWeight.w700)),
-      const SizedBox(height:8),const SectionTitle('Today’s attendance',subtitle:'GPS is requested only when you record an attendance event.'),
+      const SizedBox(height:8),const SectionTitle('Today’s attendance',subtitle:'Location is requested only for explicit actions when enabled in privacy settings.'),
       const SizedBox(height:14),
       Row(children:[Expanded(child:_timeTile('CHECK IN',fieldValue(_attendance??{},['checkInAt']))),const SizedBox(width:10),Expanded(child:_timeTile('CHECK OUT',fieldValue(_attendance??{},['checkOutAt'])))]),
       const SizedBox(height:14),
       OutlinedButton.icon(onPressed:_busy?null:_scanQr,icon:const Icon(Icons.qr_code_scanner),label:Text(_qrValue==null?'Scan attendance QR challenge':'QR challenge captured')),
       const SizedBox(height:10),
       Row(children:[
-        Expanded(child:ElevatedButton.icon(onPressed:_busy||(_attendance?['checkInAt']!=null)?null:()=>_record('check-in'),icon:const Icon(Icons.login),label:const Text('Check in'))),
+        Expanded(child:ElevatedButton.icon(onPressed:_busy||(_attendance?['checkInAt']!=null)||(!_locationForAttendance&&_qrValue==null)?null:()=>_record('check-in'),icon:const Icon(Icons.login),label:const Text('Check in'))),
         const SizedBox(width:8),
-        Expanded(child:OutlinedButton.icon(onPressed:_busy||(_attendance?['checkInAt']==null)||(_attendance?['checkOutAt']!=null)||!['checkin','breakend'].contains(_attendance?['lastEvent'])?null:()=>_record('break-start'),icon:const Icon(Icons.coffee_outlined),label:const Text('Break'))),
+        Expanded(child:OutlinedButton.icon(onPressed:_busy||!_locationForAttendance||(_attendance?['checkInAt']==null)||(_attendance?['checkOutAt']!=null)||!['checkin','breakend'].contains(_attendance?['lastEvent'])?null:()=>_record('break-start'),icon:const Icon(Icons.coffee_outlined),label:const Text('Break'))),
       ]),
       const SizedBox(height:8),
       Row(children:[
-        Expanded(child:OutlinedButton.icon(onPressed:(_busy||_attendance?['lastEvent']!='breakstart')?null:()=>_record('break-end'),icon:const Icon(Icons.play_arrow),label:const Text('End break'))),
+        Expanded(child:OutlinedButton.icon(onPressed:(_busy||!_locationForAttendance||_attendance?['lastEvent']!='breakstart')?null:()=>_record('break-end'),icon:const Icon(Icons.play_arrow),label:const Text('End break'))),
         const SizedBox(width:8),
-        Expanded(child:OutlinedButton.icon(onPressed:_busy||(_attendance?['checkInAt']==null)||(_attendance?['checkOutAt']!=null)||!['checkin','breakend'].contains(_attendance?['lastEvent'])?null:()=>_record('check-out'),icon:const Icon(Icons.logout),label:const Text('Check out'))),
+        Expanded(child:OutlinedButton.icon(onPressed:_busy||!_locationForAttendance||(_attendance?['checkInAt']==null)||(_attendance?['checkOutAt']!=null)||!['checkin','breakend'].contains(_attendance?['lastEvent'])?null:()=>_record('check-out'),icon:const Icon(Icons.logout),label:const Text('Check out'))),
       ]),
       if(_busy)const Padding(padding:EdgeInsets.only(top:12),child:LinearProgressIndicator(color:AppColors.cyan)),
     ])),
@@ -128,7 +145,10 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
     GlassCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       const SectionTitle('Attendance privacy'),
       const SizedBox(height:8),
-      const Text('Location is requested for an explicit GPS attendance action. The backend validates event order, employee schedule and configured branch geofence. QR challenges are redeemed once by the server.',style:TextStyle(color:AppColors.muted,fontSize:12,height:1.5)),
+      Text(_locationForAttendance
+          ? 'Location is requested only when you explicitly record GPS attendance. The backend validates event order, employee schedule and configured branch geofence. QR challenges are redeemed once by the server.'
+          : 'Location sharing is disabled or its preference could not be loaded. QR check-in remains available; GPS check-in, break and check-out actions are disabled until location sharing is enabled.',
+          style:const TextStyle(color:AppColors.muted,fontSize:12,height:1.5)),
       TextButton.icon(onPressed:_pending==0?null:_syncOutbox,icon:const Icon(Icons.sync),label:const Text('Synchronize pending attendance')),
     ])),
   ])));

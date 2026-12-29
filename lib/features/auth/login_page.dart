@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/manager_route_access.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/notifications/push_registration_service.dart';
 import '../../core/widgets/glass_card.dart';
@@ -67,6 +68,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         refreshToken: refreshToken,
         profile: identity,
       );
+      ref.invalidate(managerPermissionCodesProvider);
       await PushRegistrationService.register(dio);
       if (mounted) context.go('/home');
     } on DioException catch (e) {
