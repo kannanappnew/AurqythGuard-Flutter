@@ -18,6 +18,14 @@ const Map<String, Set<String>> managerRoutePermissions = {
   '/manager-schedule-exceptions': {'schedule.manage'},
 };
 
+/// Additional permissions required together with a route's primary capability.
+/// These protect selectors and supporting reads that execute when the screen loads.
+const Map<String, Set<String>> managerRouteRequiredPermissions = {
+  '/manager-assignments': {'employee.read'},
+  '/manager-schedules': {'employee.read', 'branch.directory.read'},
+  '/manager-schedule-exceptions': {'employee.read'},
+};
+
 Set<String> parsePermissionCodes(Map<String, dynamic>? profile) {
   final raw = profile?['permissions'];
   if (raw is! List) return const <String>{};
@@ -27,7 +35,9 @@ Set<String> parsePermissionCodes(Map<String, dynamic>? profile) {
 bool hasManagerRouteAccess(String path, Set<String> permissionCodes) {
   final requiredAny = managerRoutePermissions[path];
   if (requiredAny == null) return true;
-  return requiredAny.any(permissionCodes.contains);
+  if (!requiredAny.any(permissionCodes.contains)) return false;
+  final requiredAll = managerRouteRequiredPermissions[path] ?? const <String>{};
+  return requiredAll.every(permissionCodes.contains);
 }
 
 final managerPermissionCodesProvider = FutureProvider<Set<String>>((ref) async {
