@@ -12,16 +12,19 @@ class EmployeeVisitsPage extends ConsumerStatefulWidget{
 class _EmployeeVisitsPageState extends ConsumerState<EmployeeVisitsPage>{
  late Future<List<Map<String,dynamic>>> _future;final Set<String> _busy={};bool _locationForVisits=false;
  @override void initState(){super.initState();_future=_load();}
+ Future<bool> _readLocationConsent() async {
+  try {
+    final privacy = await ref.read(apiRepositoryProvider).get('/privacy/me');
+    return privacy['locationForVisits'] == true;
+  } catch (_) {
+    // Fail closed: a failed preference read must not trigger location capture.
+    return false;
+  }
+ }
  Future<List<Map<String,dynamic>>> _load() async {
   final repository = ref.read(apiRepositoryProvider);
   final visits = await repository.list('/visits/me');
-  try {
-    final privacy = await repository.get('/privacy/me');
-    _locationForVisits = privacy['locationForVisits'] == true;
-  } catch (_) {
-    // Fail closed: a failed preference read must not trigger location capture.
-    _locationForVisits = false;
-  }
+  _locationForVisits = await _readLocationConsent();
   return visits;
 }
  Future<Position> _position() async{
@@ -34,7 +37,11 @@ class _EmployeeVisitsPageState extends ConsumerState<EmployeeVisitsPage>{
   final id=fieldValue(visit,['id'],fallback:'');if(id.isEmpty||id=='—')return;
   setState(()=>_busy.add(id));
   try{
-   final position=AppConfig.demoMode||!_locationForVisits?null:await _position();
+   // Re-read consent for every explicit visit transition; a cached page
+   // state must never override a more recent opt-out in Privacy settings.
+   final locationConsent = await _readLocationConsent();
+   if (mounted) setState(() => _locationForVisits = locationConsent);
+   final position=AppConfig.demoMode||!locationConsent?null:await _position();
    await ref.read(apiRepositoryProvider).dio.patch('/visits/$id',data:{'action':action});
    if(position!=null){
     try{await ref.read(apiRepositoryProvider).dio.post('/visits/me/$id/location',data:{
