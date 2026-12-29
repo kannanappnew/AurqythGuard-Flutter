@@ -4,7 +4,6 @@ import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/network/api_client.dart';
@@ -12,14 +11,11 @@ import '../../core/network/attendance_sync_payload.dart';
 import '../../core/config/app_config.dart';
 import '../../core/network/api_data.dart';
 import '../../core/storage/attendance_outbox.dart';
+import '../../core/storage/attendance_outbox_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/async_state.dart';
 import '../../core/widgets/glass_card.dart';
 
-final attendanceOutboxProvider=Provider<AttendanceOutbox>((ref)=>AttendanceOutbox(const FlutterSecureStorage(
-  aOptions:AndroidOptions(encryptedSharedPreferences:true),
-  iOptions:IOSOptions(accessibility:KeychainAccessibility.first_unlock),
-)));
 class AttendancePage extends ConsumerStatefulWidget{
   const AttendancePage({super.key});
   @override ConsumerState<AttendancePage> createState()=>_AttendancePageState();
