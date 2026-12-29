@@ -20,10 +20,10 @@ The Flutter application is maintained against the canonical `AurqythGuard-backen
 | Expenses/reimbursements | /expenses | GET/POST /expenses; GET /expenses/me; GET /reimbursements/me; POST/GET /expenses/me/{expenseId}/evidence |
 | Published payslip and PDF | /payslips | GET /payroll/me; GET /payroll/me/{payrollId}/pdf |
 | Documents/download/acknowledgement | /documents | GET /documents/me; GET /documents/{documentId}; POST /documents/me/{documentId}/acknowledge |
-| Notifications/read state/push registration | /notifications, app session | GET /notifications/inbox; PATCH /notifications/inbox/{id}/read; POST /notifications/inbox/read-all; POST /notifications/inbox/{id}/archive; POST/GET/DELETE /devices/push-token* |
+| Notifications/read state/push registration | /notifications, app session | GET /notifications/inbox; PATCH /notifications/inbox/{id}/read; POST /notifications/inbox/read-all; POST /notifications/inbox/{id}/archive; POST /notifications/inbox (manager publish, `notifications.manage`); POST/GET/DELETE /devices/push-token* |
 | Manager approvals | /manager-approvals | GET /requests; POST /requests/{requestId}/resolve; permission `request.manage` |
 | Manager workforce review | /manager-workforce | GET /attendance/corrections; POST /attendance/corrections/{correctionId}/review; GET /leave; POST /leave/{leaveId}/review; permissions `attendance.review` and `leave.review` |
-| Manager assignments | /manager-assignments | GET /employees; GET/POST /mobile/admin/{category}; PATCH /mobile/admin/{category}/{id}; permissions `employee.read` and `request.manage`; backend enforces branch scope |
+| Manager assignments | /manager-assignments | GET /employees; GET /mobile/admin/{category}; POST /mobile/admin; PATCH /mobile/admin/{category}/{id}; permissions `employee.read` and `request.manage`; backend enforces branch scope |
 | Manager schedules | /manager-schedules | GET/POST /schedules; GET /employees; GET /branches; permissions `schedule.manage`, `employee.read`, and `branch.directory.read` |
 | Manager schedule exceptions | /manager-schedule-exceptions | GET/POST/PUT /schedule-exceptions; POST /schedule-exceptions/{id}/review; POST /schedule-exceptions/{id}/cancel; management uses `schedule.manage`, review uses `schedule.review` |
 | Onboarding | /onboarding | /mobile/onboarding |
