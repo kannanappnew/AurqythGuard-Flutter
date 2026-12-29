@@ -6,8 +6,10 @@ on:
     branches: [main]
   workflow_dispatch:
 concurrency:
-  group: flutter-validation-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  # Supersede stale runs for the same PR/ref so macOS simulator runners focus on
+  # the latest code instead of queuing every intermediate commit.
+  group: flutter-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -105,10 +107,9 @@ jobs:
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-  # iOS validation is intentionally deferred until the dedicated release pass.
-  # Enable repository variable ENABLE_IOS_CI=true when macOS runner validation is scheduled.
+  # Simulator validation needs no signing certificate or production Firebase secrets.
+  # Release signing and App Store distribution remain separate deployment gates.
   ios-build:
-    if: ${{ vars.ENABLE_IOS_CI == 'true' }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

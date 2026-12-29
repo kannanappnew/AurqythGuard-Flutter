@@ -1,6 +1,6 @@
 # Mobile API integration status
 
-Employee self-service API contracts are implemented in the backend repository. The manager branch-scope and schedule-exception lifecycle additions are currently in backend PR #56 (`feature/mobile-admin-branch-scope`). Validate Flutter against that PR head for those manager workflows; those additions are not available on backend `main` until PR #56 is merged and deployed.
+Employee self-service API contracts are implemented in the backend repository. Backend PR #56 (`feature/mobile-admin-branch-scope`) was merged into backend `main` on December 22, 2026. The manager mobile-admin and schedule-exception endpoints are now part of the canonical backend `main` contract and enforce tenant/branch scope.
 
 ## Integrated employee contracts
 - Session: POST /identity/login, /identity/refresh, /identity/logout; GET /identity/me.
@@ -16,15 +16,16 @@ Employee self-service API contracts are implemented in the backend repository. T
 - Expenses/reimbursements: GET/POST /expenses; GET /expenses/me; GET /reimbursements/me; POST/GET /expenses/me/{expenseId}/evidence/{evidenceId}.
 - Payroll: GET /payroll/me; GET /payroll/me/{payrollId}/pdf. PDF is a summary of published record values, not a statutory payroll calculation engine.
 - Documents: GET /documents/me; GET /documents/{documentId}; POST /documents/me/{documentId}/acknowledge. Acknowledgement is bound to file SHA-256, not a certificate-backed digital signature.
-- Notifications: GET /mobile/notifications; PATCH /mobile/notifications/{id} to acknowledge. Manager publishing: POST /notifications (employee.manage), delivery via configured webhook. Push token: POST/GET/DELETE /devices/push-token*.
+- Notifications: GET /notifications/inbox; PATCH /notifications/inbox/{id}/read; POST /notifications/inbox/read-all; POST /notifications/inbox/{id}/archive. Manager publishing and delivery remain backend permission/provider controlled. Push token: POST /devices/push-token; GET /devices/push-token/me; DELETE /devices/push-token/me/{deviceId}.
 - Privacy: GET/PUT /privacy/me.
 
 - Push token: POST /devices/push-token; GET /devices/push-token/me; DELETE /devices/push-token/me/{deviceId}. Tokens are encrypted at rest and never returned to the client. Tokens are encrypted with ASP.NET Data Protection and never returned to the mobile client.
 
 ## Backend manager contracts
-- GET /mobile/admin/{category}, POST /mobile/admin and PATCH /mobile/admin/{category}/{id}, permission request.manage.
-- Manager assignments are tenant-scoped and verify the target employee belongs to the same tenant.
-- POST /notifications requires employee.manage and queues a notification outbox event.
+- GET /mobile/admin/{category}, POST /mobile/admin and PATCH /mobile/admin/{category}/{id}, permission `request.manage`; backend applies tenant and branch scope.
+- Manager assignments verify the target employee and assignment branch are within the actor's permitted scope.
+- GET/POST/PUT /schedule-exceptions and POST /schedule-exceptions/{id}/cancel require `schedule.manage`; POST /schedule-exceptions/{id}/review requires `schedule.review`.
+- GET /attendance/corrections and POST /attendance/corrections/{id}/review require `attendance.review`; GET /leave and POST /leave/{id}/review require `leave.review`.
 
 ## Capabilities that remain external or incomplete
 - Native push token registration and FCM/APNs delivery require Firebase project configuration, native platform files and provider credentials; these are not fabricated by the client.
@@ -39,5 +40,5 @@ Employee self-service API contracts are implemented in the backend repository. T
 - Run backend build/tests and Flutter analysis/tests after feature work is complete.
 - Validate all API contracts against a deployed backend with tenant and employee fixtures.
 - Test employee/tenant/branch isolation, token rotation, QR single-use, OTP expiry/replay, evidence upload/download authorization, offline attendance idempotency and notification outbox behavior.
-- Complete Android and iOS builds on the same final Flutter commit.
+- Complete Android and iOS simulator builds on the same final Flutter commit. App Store signing, Firebase/APNs provider credentials and release distribution remain separate environment-specific gates.
 - Do not enable background location collection; request location only for explicit attendance or visit actions.

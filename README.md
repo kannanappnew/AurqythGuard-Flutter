@@ -33,7 +33,7 @@ flutter run --dart-define=DEMO_MODE=false --dart-define=API_BASE_URL=https://YOU
 
 5. Validate with `flutter analyze --fatal-warnings`, `flutter test`, `flutter build apk --debug` and `flutter build ios --simulator --no-codesign` on macOS.
 
-The CI workflow generates missing native scaffolding and persists Android/iOS project files on the development branch. Never commit signing keys, API credentials or production secrets.
+The CI workflow generates missing Android/iOS native scaffolding in the runner workspace for validation; it does not commit generated platform files. Never commit signing keys, API credentials or production secrets.
 
 ## Authentication boundary
 - This employee app uses application-managed authentication only; it does not initiate Microsoft Entra login.
@@ -45,7 +45,7 @@ See [docs/FEATURE_TRACEABILITY.md](docs/FEATURE_TRACEABILITY.md) and [docs/MOBIL
 
 ## Privacy and security boundaries
 - No long-lived access token is stored in plain preferences.
-- Attendance outbox is stored using the platform secure-storage facility; replay preserves event order and idempotency keys.
+- Attendance outbox uses transactional SQLite storage with ordered replay. Payloads are AES-256-GCM encrypted, and the encryption key is held in platform secure storage.
 - Location is requested only for explicit attendance/visit actions; no always-on location permission is declared.
 - Work-window UI gating is not a security boundary. The backend must enforce schedule and tenant policy.
 - The app does not disable other phone apps or claim device-wide control outside its own application.

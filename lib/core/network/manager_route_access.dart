@@ -6,11 +6,8 @@ import 'api_client.dart';
 /// This is a presentation gate only. Every manager API continues to enforce
 /// the corresponding server-side permission policy.
 const Map<String, Set<String>> managerRoutePermissions = {
-  '/manager-dashboard': {
-    'employee.read', 'employee.manage', 'request.manage', 'schedule.manage',
-    'schedule.review', 'leave.review', 'attendance.review', 'expense.manage',
-    'task.manage', 'visit.manage', 'branch.manage', 'notifications.manage',
-  },
+  // Dashboard metrics are team-wide only for actors with employee.read.
+  '/manager-dashboard': {'employee.read'},
   '/manager-approvals': {'request.manage'},
   '/manager-workforce': {'attendance.review', 'leave.review'},
   '/manager-assignments': {'request.manage'},

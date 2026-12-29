@@ -183,6 +183,53 @@ class AttendanceOutbox {
         return result;
       });
 
+  /// Permanently removes queued location evidence after an explicit privacy
+  /// opt-out. The rewrite is transactional and re-encrypts each affected row,
+  /// so a later re-consent cannot resurrect coordinates from old events.
+  Future<int> removeLocationEvidenceFromPending() => _exclusive(() async {
+        final db = await _db();
+        var scrubbed = 0;
+        await db.transaction((txn) async {
+          final rows = await txn.query(_table, orderBy: 'sequence ASC');
+          for (final row in rows) {
+            final event = row['event'] as String;
+            final idempotencyKey = row['idempotency_key'] as String;
+            final payload = await _decryptPayload(
+              row['encrypted_payload'] as String,
+              event: event,
+              idempotencyKey: idempotencyKey,
+            );
+            final hasLocation = payload.containsKey('latitude') ||
+                payload.containsKey('longitude') ||
+                payload.containsKey('accuracyMeters') ||
+                payload['source'] == 'Gps';
+            if (!hasLocation) continue;
+
+            payload
+              ..remove('latitude')
+              ..remove('longitude')
+              ..remove('accuracyMeters')
+              ..['source'] = 'OfflineSync';
+            final encrypted = await _encryptPayload(
+              payload,
+              event: event,
+              idempotencyKey: idempotencyKey,
+            );
+            final updated = await txn.update(
+              _table,
+              {'encrypted_payload': encrypted},
+              where: 'sequence = ? AND idempotency_key = ?',
+              whereArgs: [row['sequence'], idempotencyKey],
+            );
+            if (updated != 1) {
+              throw StateError('Attendance privacy scrub could not be persisted.');
+            }
+            scrubbed++;
+          }
+        });
+        return scrubbed;
+      });
+
   Future<void> enqueue(
     String event,
     Map<String, dynamic> payload, {

@@ -4,21 +4,17 @@ import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/attendance_sync_payload.dart';
 import '../../core/config/app_config.dart';
 import '../../core/network/api_data.dart';
-import '../../core/storage/attendance_outbox.dart';
+import '../../core/storage/attendance_outbox_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/async_state.dart';
 import '../../core/widgets/glass_card.dart';
 
-final attendanceOutboxProvider=Provider<AttendanceOutbox>((ref)=>AttendanceOutbox(const FlutterSecureStorage(
-  aOptions:AndroidOptions(encryptedSharedPreferences:true),
-  iOptions:IOSOptions(accessibility:KeychainAccessibility.first_unlock),
-)));
 class AttendancePage extends ConsumerStatefulWidget{
   const AttendancePage({super.key});
   @override ConsumerState<AttendancePage> createState()=>_AttendancePageState();
@@ -31,20 +27,25 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
   StreamSubscription<List<ConnectivityResult>>? _connectivity;
   @override void initState(){super.initState();_refresh();_connectivity=Connectivity().onConnectivityChanged.listen((v){if(v.any((x)=>x!=ConnectivityResult.none))_syncOutbox();});}
   @override void dispose(){unawaited(_connectivity?.cancel());super.dispose();}
+  Future<bool?> _readLocationConsent() async {
+    try {
+      final response = await ref.read(dioProvider).get('/privacy/me');
+      final privacy = response.data;
+      return privacy is Map && privacy['locationForAttendance'] == true;
+    } catch (_) {
+      // Distinguish an explicit opt-out from an unavailable preference service.
+      // Callers must not send or destroy queued evidence when consent is unknown.
+      return null;
+    }
+  }
+
   Future<void> _refresh() async{
     if(mounted)setState(()=>_loading=true);
     try{
       final dio=ref.read(dioProvider);
       final attendanceResponse=await dio.get('/attendance/me');
       final identity=await ref.read(apiRepositoryProvider).get('/identity/me');
-      var locationConsent = false;
-      try {
-        final privacyResponse = await dio.get('/privacy/me');
-        final privacy = privacyResponse.data;
-        locationConsent = privacy is Map && privacy['locationForAttendance'] == true;
-      } catch (_) {
-        // Fail closed: do not request GPS when the saved preference cannot be read.
-      }
+      final locationConsent = await _readLocationConsent();
       final raw=attendanceResponse.data;
       final rows=raw is List?raw.whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList():recordsFrom(raw);
       rows.sort((a,b)=>(DateTime.tryParse(fieldValue(a,['occurredAt']))??DateTime(1970)).compareTo(DateTime.tryParse(fieldValue(b,['occurredAt']))??DateTime(1970)));
@@ -54,7 +55,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
       for(final e in today){final t=fieldValue(e,['eventType']).toLowerCase();lastEvent=t;if(t=='checkin')checkIn=fieldValue(e,['occurredAt']);if(t=='checkout')checkOut=fieldValue(e,['occurredAt']);}
       _attendance={'checkInAt':checkIn,'checkOutAt':checkOut,'lastEvent':lastEvent,'status':today.isEmpty?'Not checked in':fieldValue(today.last,['status'])};
       _identity=identity;
-      _locationForAttendance=locationConsent;
+      _locationForAttendance=locationConsent == true;
       _pending=(await ref.read(attendanceOutboxProvider).pending()).length;
       _error=null;
     }catch(e){_error=e.toString();}
@@ -80,7 +81,12 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
         await ref.read(dioProvider).post('/attendance/qr-redeem',data:{'branchId':branch,'token':_qrValue,'idempotencyKey':key,'occurredAt':now});
         _qrValue=null;
       }else{
-        if (!_locationForAttendance) {
+        final locationConsent = await _readLocationConsent();
+        if (mounted) setState(() => _locationForAttendance = locationConsent == true);
+        if (locationConsent == null) {
+          throw Exception('Location privacy settings could not be verified. Reconnect and retry.');
+        }
+        if (!locationConsent) {
           throw Exception('GPS attendance is disabled in your privacy preferences. Enable location sharing, or use the one-time QR check-in option.');
         }
         final pos=AppConfig.demoMode?null:await _position();
@@ -89,7 +95,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
         try{await ref.read(dioProvider).post('/attendance/events',data:payload);}
         on DioException catch(e){
           if(e.response!=null)rethrow;
-          payload['source']='OfflineSync';
+          // Keep source=Gps and its evidence. Replay must repeat backend geofence checks.
           await ref.read(attendanceOutboxProvider).enqueue(payload['eventType'] as String,payload,idempotencyKey:key);
           _show('Connection unavailable. Attendance event saved securely for synchronization.');
         }
@@ -100,13 +106,22 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
   }
   Future<void> _syncOutbox() async{
     try{
-      final sent=await ref.read(attendanceOutboxProvider).synchronize((item)async{
-        final payload=Map<String,dynamic>.from(item['payload'] as Map)..['source']='OfflineSync';
-        if (!_locationForAttendance) {
-          payload.remove('latitude');
-          payload.remove('longitude');
-          payload.remove('accuracyMeters');
-        }
+      // Refresh consent immediately before any queued coordinates can leave the device.
+      final locationConsent = await _readLocationConsent();
+      if (locationConsent == null) {
+        _show('Could not verify location privacy settings. Offline attendance remains securely queued.');
+        return;
+      }
+      if (mounted) setState(() => _locationForAttendance = locationConsent == true);
+      final outbox = ref.read(attendanceOutboxProvider);
+      if (!locationConsent) {
+        await outbox.removeLocationEvidenceFromPending();
+      }
+      final sent=await outbox.synchronize((item)async{
+        final payload = prepareAttendanceReplayPayload(
+          Map<String, dynamic>.from(item['payload'] as Map),
+          locationConsent: locationConsent,
+        );
         await ref.read(dioProvider).post('/attendance/events',data:payload);
       });
       if(mounted&&sent>0){_show('$sent offline attendance event(s) synchronized.');await _refresh();}

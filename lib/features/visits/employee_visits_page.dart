@@ -10,20 +10,19 @@ class EmployeeVisitsPage extends ConsumerStatefulWidget{
  @override ConsumerState<EmployeeVisitsPage> createState()=>_EmployeeVisitsPageState();
 }
 class _EmployeeVisitsPageState extends ConsumerState<EmployeeVisitsPage>{
- late Future<List<Map<String,dynamic>>> _future;final Set<String> _busy={};bool _locationForVisits=false;
+ late Future<List<Map<String,dynamic>>> _future;final Set<String> _busy={};
  @override void initState(){super.initState();_future=_load();}
- Future<List<Map<String,dynamic>>> _load() async {
-  final repository = ref.read(apiRepositoryProvider);
-  final visits = await repository.list('/visits/me');
+ Future<bool?> _readLocationConsent() async {
   try {
-    final privacy = await repository.get('/privacy/me');
-    _locationForVisits = privacy['locationForVisits'] == true;
+    final privacy = await ref.read(apiRepositoryProvider).get('/privacy/me');
+    return privacy['locationForVisits'] == true;
   } catch (_) {
-    // Fail closed: a failed preference read must not trigger location capture.
-    _locationForVisits = false;
+    // Keep the visit pending when the latest saved preference is unavailable.
+    return null;
   }
-  return visits;
-}
+ }
+ Future<List<Map<String,dynamic>>> _load() =>
+  ref.read(apiRepositoryProvider).list('/visits/me');
  Future<Position> _position() async{
   if(!await Geolocator.isLocationServiceEnabled())throw Exception('Enable location services to record the visit location.');
   var p=await Geolocator.checkPermission();if(p==LocationPermission.denied)p=await Geolocator.requestPermission();
@@ -34,7 +33,13 @@ class _EmployeeVisitsPageState extends ConsumerState<EmployeeVisitsPage>{
   final id=fieldValue(visit,['id'],fallback:'');if(id.isEmpty||id=='—')return;
   setState(()=>_busy.add(id));
   try{
-   final position=AppConfig.demoMode||!_locationForVisits?null:await _position();
+   // Re-read consent for every explicit visit transition; a cached page
+   // state must never override a more recent opt-out in Privacy settings.
+   final locationConsent = await _readLocationConsent();
+   if (locationConsent == null) {
+    throw Exception('Visit privacy settings could not be verified. Reconnect and retry.');
+   }
+   final position=AppConfig.demoMode||!locationConsent?null:await _position();
    await ref.read(apiRepositoryProvider).dio.patch('/visits/$id',data:{'action':action});
    if(position!=null){
     try{await ref.read(apiRepositoryProvider).dio.post('/visits/me/$id/location',data:{

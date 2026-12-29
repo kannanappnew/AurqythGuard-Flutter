@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_data.dart';
+import '../../core/storage/attendance_outbox_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/glass_card.dart';
 import '../../core/notifications/push_registration_service.dart';
@@ -19,9 +20,38 @@ class _PrivacyPageState extends ConsumerState<PrivacyPage>{
  void _message(String v){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(v)));}
  Future<void> _save() async{
   setState(()=>_saving=true);
-  try{final dio=ref.read(apiRepositoryProvider).dio;await dio.put('/privacy/me',data:{'locationForAttendance':_attendance,'locationForVisits':_visits,'pushNotifications':_push,'productUpdates':_updates});if(_push){await PushRegistrationService.register(dio);}else{await PushRegistrationService.unregister(dio);}_message('Privacy preferences saved.');}
-  catch(e){_message('Could not save preferences: $e');}
-  finally{if(mounted)setState(()=>_saving=false);}
+  try{
+   final dio=ref.read(apiRepositoryProvider).dio;
+   await dio.put('/privacy/me',data:{
+    'locationForAttendance':_attendance,
+    'locationForVisits':_visits,
+    'pushNotifications':_push,
+    'productUpdates':_updates,
+   });
+
+   var message='Privacy preferences saved.';
+   if(!_attendance){
+    try{
+     final scrubbed=await ref.read(attendanceOutboxProvider).removeLocationEvidenceFromPending();
+     if(scrubbed>0){
+      message='Privacy preferences saved. GPS evidence was removed from $scrubbed queued attendance event(s).';
+     }
+    }catch(error){
+     message='Preferences were saved, but local GPS evidence could not be scrubbed yet: $error';
+    }
+   }
+
+   if(_push){
+    await PushRegistrationService.register(dio);
+   }else{
+    await PushRegistrationService.unregister(dio);
+   }
+   _message(message);
+  }catch(e){
+   _message('Could not save preferences: $e');
+  }finally{
+   if(mounted)setState(()=>_saving=false);
+  }
  }
  Widget _switch(String title,String subtitle,bool value,ValueChanged<bool> change)=>SwitchListTile(value:value,onChanged:change,title:Text(title),subtitle:Text(subtitle,style:const TextStyle(color:AppColors.muted,fontSize:11)),activeThumbColor:AppColors.cyan,contentPadding:EdgeInsets.zero);
  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(16),children:[
