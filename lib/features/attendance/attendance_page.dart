@@ -32,14 +32,15 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
   StreamSubscription<List<ConnectivityResult>>? _connectivity;
   @override void initState(){super.initState();_refresh();_connectivity=Connectivity().onConnectivityChanged.listen((v){if(v.any((x)=>x!=ConnectivityResult.none))_syncOutbox();});}
   @override void dispose(){unawaited(_connectivity?.cancel());super.dispose();}
-  Future<bool> _readLocationConsent() async {
+  Future<bool?> _readLocationConsent() async {
     try {
       final response = await ref.read(dioProvider).get('/privacy/me');
       final privacy = response.data;
       return privacy is Map && privacy['locationForAttendance'] == true;
     } catch (_) {
-      // Fail closed if the latest saved privacy preference cannot be read.
-      return false;
+      // Distinguish an explicit opt-out from an unavailable preference service.
+      // Callers must not send or destroy queued evidence when consent is unknown.
+      return null;
     }
   }
 
@@ -59,7 +60,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
       for(final e in today){final t=fieldValue(e,['eventType']).toLowerCase();lastEvent=t;if(t=='checkin')checkIn=fieldValue(e,['occurredAt']);if(t=='checkout')checkOut=fieldValue(e,['occurredAt']);}
       _attendance={'checkInAt':checkIn,'checkOutAt':checkOut,'lastEvent':lastEvent,'status':today.isEmpty?'Not checked in':fieldValue(today.last,['status'])};
       _identity=identity;
-      _locationForAttendance=locationConsent;
+      _locationForAttendance=locationConsent == true;
       _pending=(await ref.read(attendanceOutboxProvider).pending()).length;
       _error=null;
     }catch(e){_error=e.toString();}
@@ -87,6 +88,9 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
       }else{
         final locationConsent = await _readLocationConsent();
         if (mounted) setState(() => _locationForAttendance = locationConsent);
+        if (locationConsent == null) {
+          throw Exception('Location privacy settings could not be verified. Reconnect and retry.');
+        }
         if (!locationConsent) {
           throw Exception('GPS attendance is disabled in your privacy preferences. Enable location sharing, or use the one-time QR check-in option.');
         }
@@ -109,8 +113,16 @@ class _AttendancePageState extends ConsumerState<AttendancePage>{
     try{
       // Refresh consent immediately before any queued coordinates can leave the device.
       final locationConsent = await _readLocationConsent();
+      if (locationConsent == null) {
+        _show('Could not verify location privacy settings. Offline attendance remains securely queued.');
+        return;
+      }
       if (mounted) setState(() => _locationForAttendance = locationConsent);
-      final sent=await ref.read(attendanceOutboxProvider).synchronize((item)async{
+      final outbox = ref.read(attendanceOutboxProvider);
+      if (!locationConsent) {
+        await outbox.removeLocationEvidenceFromPending();
+      }
+      final sent=await outbox.synchronize((item)async{
         final payload = prepareAttendanceReplayPayload(
           Map<String, dynamic>.from(item['payload'] as Map),
           locationConsent: locationConsent,
