@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:aurqythguard/core/storage/attendance_outbox.dart';
+import 'package:aurqythguard/core/network/attendance_sync_payload.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -52,6 +53,41 @@ void main() {
       expect(pending, hasLength(1));
       expect(pending.single['idempotencyKey'], 'restart-event-1');
       expect((pending.single['payload'] as Map)['privateEvidence'], 'sensitive-location-evidence');
+      await reopened.close();
+    });
+
+    test('permanently scrubs pending GPS evidence after opt-out', () async {
+      final first = createOutbox();
+      await first.enqueue('CheckIn', {
+        'eventType': 'CheckIn',
+        'source': 'Gps',
+        'latitude': 11.8724,
+        'longitude': 75.3716,
+        'accuracyMeters': 8.5,
+      }, idempotencyKey: 'privacy-scrub-1');
+
+      final scrubbed = await first.removeLocationEvidenceFromPending();
+      expect(scrubbed, 1);
+      await first.close();
+
+      final reopened = createOutbox();
+      final pending = await reopened.pending();
+      expect(pending, hasLength(1));
+      final storedPayload = Map<String, dynamic>.from(pending.single['payload'] as Map);
+      expect(storedPayload['source'], 'OfflineSync');
+      expect(storedPayload.containsKey('latitude'), isFalse);
+      expect(storedPayload.containsKey('longitude'), isFalse);
+      expect(storedPayload.containsKey('accuracyMeters'), isFalse);
+
+      // Re-consent later must not restore evidence removed by the opt-out.
+      final replay = prepareAttendanceReplayPayload(
+        storedPayload,
+        locationConsent: true,
+      );
+      expect(replay['source'], 'OfflineSync');
+      expect(replay.containsKey('latitude'), isFalse);
+      expect(replay.containsKey('longitude'), isFalse);
+      expect(replay.containsKey('accuracyMeters'), isFalse);
       await reopened.close();
     });
 
