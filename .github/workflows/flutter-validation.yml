@@ -6,8 +6,10 @@ on:
     branches: [main]
   workflow_dispatch:
 concurrency:
-  group: flutter-validation-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  # Supersede stale runs for the same PR/ref so macOS simulator runners focus on
+  # the latest code instead of queuing every intermediate commit.
+  group: flutter-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
