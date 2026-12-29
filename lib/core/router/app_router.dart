@@ -56,27 +56,27 @@ final routerProvider = Provider<GoRouter>((ref) => GoRouter(
         GoRoute(path: '/privacy', builder: (context, state) => const PrivacyPage()),
         GoRoute(path: '/schedules', builder: (context, state) => const SchedulesPage()),
         GoRoute(path: '/leave', builder: (context, state) => const LeavePage()),
-        GoRoute(path: '/manager-approvals', builder: (context, state) => ManagerRouteGate(
+        GoRoute(path: '/manager-approvals', builder: (context, state) => const ManagerRouteGate(
           routePath: '/manager-approvals',
           child: const ManagerApprovalsPage(),
         )),
-        GoRoute(path: '/manager-workforce', builder: (context, state) => ManagerRouteGate(
+        GoRoute(path: '/manager-workforce', builder: (context, state) => const ManagerRouteGate(
           routePath: '/manager-workforce',
           child: const ManagerWorkforcePage(),
         )),
-        GoRoute(path: '/manager-assignments', builder: (context, state) => ManagerRouteGate(
+        GoRoute(path: '/manager-assignments', builder: (context, state) => const ManagerRouteGate(
           routePath: '/manager-assignments',
           child: const ManagerAssignmentsPage(),
         )),
-        GoRoute(path: '/manager-schedules', builder: (context, state) => ManagerRouteGate(
+        GoRoute(path: '/manager-schedules', builder: (context, state) => const ManagerRouteGate(
           routePath: '/manager-schedules',
           child: const ManagerSchedulesPage(),
         )),
-        GoRoute(path: '/manager-schedule-exceptions', builder: (context, state) => ManagerRouteGate(
+        GoRoute(path: '/manager-schedule-exceptions', builder: (context, state) => const ManagerRouteGate(
           routePath: '/manager-schedule-exceptions',
           child: const ManagerScheduleExceptionsPage(),
         )),
-        GoRoute(path: '/manager-dashboard', builder: (context, state) => ManagerRouteGate(
+        GoRoute(path: '/manager-dashboard', builder: (context, state) => const ManagerRouteGate(
           routePath: '/manager-dashboard',
           child: const ManagerDashboardPage(),
         )),
